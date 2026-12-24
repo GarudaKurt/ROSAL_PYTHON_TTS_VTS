@@ -15,7 +15,7 @@ The [SpeechReceiver sketch](SpeechReceiver/SpeechReceiver.ino) uses the standard
 ./.venv/Scripts/python.exe main.py
 ```
 
-5. Select **2**. With `"serial_port": "auto"` the app selects a single identifiable Arduino and ignores Bluetooth and PCI interfaces for automatic selection. For multiple boards or a generic USB adapter such as a CH340, choose the listed number or type the COM name. At the prompt, `R` rescans and Enter skips forwarding. If no USB device is found, connect it and start a new recording. To specify the port, edit `serial_port` in the main `config.json` to match the Arduino IDE port, for example `"COM5"`. A fixed port bypasses identification, so verify it before dictating.
+5. Select **2** and choose the spoken language or press Enter for automatic selection. With `"serial_port": "auto"` the app selects a single identifiable Arduino and ignores Bluetooth and PCI interfaces for automatic selection. For multiple boards or a generic USB adapter such as a CH340, choose the listed number or type the COM name. At the prompt, `R` rescans and Enter skips forwarding. If no USB device is found, connect it and start a new recording. To specify the port, edit `serial_port` in the main `config.json` to match the Arduino IDE port, for example `"COM5"`. A fixed port bypasses identification, so verify it before dictating.
 6. The app waits two seconds once when opening the port for boards that reset. Wait for **Listening**. Say “Hello, good morning.” Pause, then say “This is the second message.” Press Enter to finish. An example console session follows.
 
 ```text

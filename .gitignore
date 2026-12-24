@@ -4,3 +4,4 @@ __pycache__/
 models/
 output/
 *.zip
+examples/*.wav

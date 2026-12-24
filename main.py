@@ -1,8 +1,9 @@
 """Offline speech conversion console. Run download_models.py separately for setup."""
 import os
+from dataclasses import replace
 from datetime import datetime
 
-from speech.settings import ROOT, load_settings
+from speech.settings import MODES, ROOT, load_settings
 
 # Set before importing either engine, even when the user has online Hub defaults.
 os.environ["HF_HUB_OFFLINE"] = "1"
@@ -66,12 +67,33 @@ def speak(settings):
     offer_save("speech", "wav", wav_bytes(samples, rate))
 
 
+def choose_language(settings):
+    print("Spoken language for this recording")
+    options = list(MODES)
+    for i, code in enumerate(options, 1):
+        print(f"[{i}] {MODES[code][0]}")
+    while True:
+        choice = input(f"Number or code [Enter = {settings.language}]: ").strip().lower()
+        if not choice:
+            return settings
+        if choice in ("fil", "filipino", "tagalog"):
+            choice = "tl"
+        if choice in ("bisaya", "cebuano"):
+            choice = "ceb"
+        if choice in map(str, range(1, len(options) + 1)):
+            choice = options[int(choice) - 1]
+        if choice in MODES:
+            return replace(settings, language=choice)
+        print("Choose a listed language or press Enter for the configured default.")
+
+
 def listen(settings):
     from speech.arduino import serial_session
     from speech.stt import record
 
+    settings = choose_language(settings)
     with serial_session(settings) as link:
-        print(f"Preparing Whisper {settings.whisper_model} on {settings.device}...", flush=True)
+        print(f"Preparing {settings.language} recognition on {settings.device}...", flush=True)
         transcript = record(settings, on_final=link.send if link else None)
     if transcript:
         offer_save("transcript", "txt", (transcript + "\n").encode("utf-8"))

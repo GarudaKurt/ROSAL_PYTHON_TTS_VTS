@@ -35,7 +35,7 @@ class ConfigTests(unittest.TestCase):
             settings = Settings(whisper_model="base")
             settings.whisper_path.mkdir()
             (settings.whisper_path / "config.json").write_text("{}")
-            with patch.object(stt, "WhisperModel") as ctor:
+            with patch("speech.languages.WhisperModel") as ctor:
                 with self.assertRaisesRegex(FileNotFoundError, "tokenizer.json"):
                     stt.load_model(settings)
                 ctor.assert_not_called()
@@ -105,7 +105,7 @@ class AudioTests(unittest.TestCase):
 @patch("main.load_settings", new=lambda: Settings(serial_port="off"))
 class MenuTests(unittest.TestCase):
     def test_menu_and_saves_even_when_playback_fails(self):
-        answers = ["x", "1", "Hello", "bad", "1", "101", "65", "y", "2", "yes", "0"]
+        answers = ["x", "1", "Hello", "bad", "1", "101", "65", "y", "2", "", "yes", "0"]
         log = io.StringIO()
         with tempfile.TemporaryDirectory() as tmp, patch.object(main, "ROOT", Path(tmp)), \
                 patch("builtins.input", side_effect=answers), redirect_stdout(log), \
@@ -121,7 +121,7 @@ class MenuTests(unittest.TestCase):
         self.assertEqual(log.getvalue().count(main.MENU), 4)
 
     def test_missing_dependency_and_empty_transcript_return_to_menu(self):
-        with patch("builtins.input", side_effect=["2", "2", "0"]), \
+        with patch("builtins.input", side_effect=["2", "", "2", "", "0"]), \
                 patch.object(stt, "record", side_effect=[ImportError("missing package"), ""]), \
                 redirect_stdout(io.StringIO()) as log:
             main.main()

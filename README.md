@@ -2,7 +2,27 @@
 
 Windows 11 · 64-bit Python 3.10 · Piper · Faster-Whisper · pySerial
 
-If the project already contains `.venv` and the installed `models` folder, double-click **run.bat**. For a fresh copy, complete setup below. The default configuration uses English (US) Lessac high for speech and multilingual Whisper medium with English selected for dictation. Inference runs on the CPU by default.
+If the project already contains `.venv` and the installed `models` folder, double-click **run.bat**. In Git Bash use `./.venv/Scripts/python.exe main.py`. For a fresh copy, complete setup below. Piper uses the same English (US) Lessac high voice. Dictation defaults to automatic selection among English, Tagalog and Cebuano. Inference runs on the CPU by default.
+
+## Multilingual dictation
+
+Select **2** in the main menu. Enter accepts the configured default. A language choice applies to one recording.
+
+| Key | Mode | Config value | When to use it |
+| --- | --- | --- | --- |
+| 1 | Automatic | `auto` | Any of the three languages |
+| 2 | English | `en` | English, including Filipino-accented English |
+| 3 | Tagalog / Filipino | `tl` | Mostly Tagalog. The code `fil` is also accepted |
+| 4 | Bisaya / Cebuano | `ceb` | Mostly Cebuano, especially short questions and commands |
+| 5 | Taglish | `taglish` | Tagalog and English |
+| 6 | Bisaya + English | `ceb-en` | Cebuano and English |
+| 7 | Bisaya + Tagalog | `ceb-tl` | Cebuano and Tagalog |
+
+In automatic and paired modes, a local MMS model scores the first ten seconds of each phrase. The highest scoring language among the selected candidates determines which decoder handles the whole phrase. English and Tagalog use multilingual Whisper. Cebuano uses its own fine-tuned checkpoint. Both run through Faster-Whisper in transcription mode. English translation is disabled. No detected-language label or alternative hypothesis goes to the Arduino.
+
+Mixed words can appear in a single transcription, but detection works per phrase. A short pause at language changes helps. Rapid switches within a sentence, dialect spellings and names may be missed. A fixed language avoids detection errors and uses less processing time. For mostly Cebuano speech, start with **4**. See the [recording comparison and local test instructions](EVALUATION.md).
+
+**Upgrading an existing installation** only requires the additional models. From the project directory, run `./.venv/Scripts/python.exe download_models.py --engine multilingual` once while online. The two additional downloads total about 2.6 GB. If these files are missing, manual English and Tagalog still work with the original model. Manual Cebuano needs only the Cebuano checkpoint. For a fresh install, the full setup below includes all models.
 
 ## Use the console
 
@@ -17,7 +37,7 @@ The app keeps microphone samples in memory and does not save recordings. Anyone 
 ## Install on Windows 11
 
 1. Install 64-bit [CPython 3.10 for Windows](https://www.python.org/downloads/release/python-31011/) with pip and the Python launcher. The app targets the official Windows Python distribution. If a native DLL is missing, install the [Microsoft Visual C++ x64 runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe).
-2. Extract the source into a writable directory. Open PowerShell there. Keep about 5 GB free for the default environment, downloads and model copies. Create a virtual environment.
+2. Extract the source into a writable directory. Open PowerShell there. Allow about 11 GB for the environment, downloads and model copies. Create a virtual environment.
 
 ```powershell
 py -3.10 -m venv .venv
@@ -56,7 +76,9 @@ For a hardware check, select 1, enter a short sentence and check the playback. T
 
 The downloader uses public model repositories and reuses matching files in the local Hugging Face cache. The default [Piper voice](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/lessac/high) is about 114 MB and [Faster-Whisper medium](https://huggingface.co/Systran/faster-whisper-medium/tree/main) is about 1.53 GB. A Windows cache warning about symlinks is harmless and may mean extra disk space is used. The inference folder is self-contained.
 
-For manual installation, download the actual files from the links above or copy the entire `models` folder from a prepared machine. Preserve these names and directories.
+The additional [Cebuano Turbo model](https://huggingface.co/arrow2026/whisper-turbo-cebuano-epoch1-ct2) and [quantized MMS language detector](https://huggingface.co/Xenova/mms-lid-126) are pinned to tested revisions in `download_models.py`. The [original MMS detector](https://huggingface.co/facebook/mms-lid-126) lists CC BY-NC 4.0. The Cebuano Turbo repository has no model card. Check terms before commercial use or redistribution. The source ZIP excludes all weights and recordings.
+
+For manual installation, copy the four directories below from a prepared machine. For the detector, the upstream file `onnx/model_quantized.onnx` goes directly into `mms-lid-126`.
 
 ```text
 models/
@@ -68,6 +90,15 @@ models/
     model.bin
     tokenizer.json
     vocabulary.txt
+  whisper-turbo-cebuano/
+    config.json
+    model.bin
+    tokenizer.json
+    vocabulary.json
+    preprocessor_config.json
+  mms-lid-126/
+    config.json
+    model_quantized.onnx
 ```
 
 - To change a model, edit `config.json` first. Run `.\.venv\Scripts\python.exe download_models.py --engine tts` for a new voice or use `--engine stt` for a new recognizer. Restart the app. Existing files are skipped. Add `--force` to replace damaged files while online.
@@ -84,8 +115,10 @@ Edit `config.json` with a text editor. Use JSON numbers without quotes for numer
 | `voice` | `en_US-lessac-high` | Local Piper voice ID |
 | `speed` | `1.0` | 0.5 to 2.0 times normal speed |
 | `volume` | `0.85` | 0 to 1 in JSON, equivalent to 0 to 100% at the prompt. Affects playback and WAV |
-| `whisper_model` | `medium` | `base`, `small`, `medium` or `large-v3` |
-| `language` | `en` | Whisper language code or `auto` for per-phrase detection. A fixed language helps with short phrases |
+| `whisper_model` | `medium` | General English and Tagalog model. Choose `base`, `small`, `medium` or `large-v3` |
+| `language` | `auto` | Default for the recording prompt. See the modes above |
+| `hotwords` | `""` | Optional comma-separated names or terms such as `"Mandaue, Lapu-Lapu, Arduino"`, up to 250 characters. Hints may bias unrelated speech |
+| `noise_reduction` | `true` | Attenuate persistent noise on low-contrast phrases. Set to `false` to skip the spectral filter |
 | `device` | `cpu` | CPU INT8 or NVIDIA `cuda` FP16 for recognition. Piper uses CPU |
 | `beam_size` | `5` | Integer from 1 to 10. Lower values reduce decoding work |
 | `vad_threshold` | `0.5` | Speech probability cutoff from 0.1 to 0.95. Raise for false triggers or lower for quiet speech |
@@ -95,7 +128,7 @@ Edit `config.json` with a text editor. Use JSON numbers without quotes for numer
 
 The microphone stream uses the default input rate. The app resamples to 16 kHz mono, reduces low-frequency rumble with a 75 Hz high-pass filter and runs Faster-Whisper's bundled Silero voice activity detector. This filters silence and some nonspeech noise. Other voices and loud overlapping sounds can still affect recognition. Use a close microphone and reduce nearby speech. Accuracy depends on the speaker, language, recording quality and model. The self-test checks basic operation and cannot measure accuracy for a particular room.
 
-The app looks for a quiet point between 22 and 25 seconds to split uninterrupted speech. A word can be split if there is no pause. Audio capture continues while previous phrases are processed. If recognition falls two minutes behind, the app stops capture, warns you and finishes queued audio. For sustained dictation on a slower CPU, try `small` and a beam size of 3. Longer sessions may take time to finish after you press Enter.
+The app looks for a quiet point between 22 and 25 seconds to split uninterrupted speech. A word can be split if there is no pause. Audio capture continues while previous phrases are processed. If recognition falls two minutes behind, the app stops capture, warns you and finishes queued audio. For sustained dictation on a slower CPU, choose a fixed language and try a beam size of 3. Changing `whisper_model` only affects the general decoder. Automatic mode holds two recognizers and the detector in memory. Restart the application after changing models to release previously cached weights.
 
 ## Optional NVIDIA acceleration
 

@@ -1,17 +1,16 @@
 """Offline phrase detection, microphone capture and Faster-Whisper decoding."""
 import sys
-from functools import lru_cache
 from queue import Full, Queue
 from threading import Event, Thread
 
 import numpy as np
 import onnxruntime
-from faster_whisper import WhisperModel
 from faster_whisper.vad import get_speech_timestamps, get_vad_model
-from scipy.signal import butter, sosfilt
+from scipy.ndimage import uniform_filter1d
+from scipy.signal import butter, istft, sosfilt, stft
 
 from .audio import resample
-from .settings import require_files
+from .languages import load_recognizer
 
 RATE = 16000
 BLOCK_SECONDS = 0.05
@@ -19,23 +18,36 @@ MAX_PHRASE = 25 * RATE
 PAD = RATE // 4
 
 
-@lru_cache(maxsize=1)
 def load_model(settings):
-    folder = settings.whisper_path
-    require_files(folder / name for name in settings.whisper_files)
     try:
         onnxruntime.disable_telemetry_events()
+        recognizer = load_recognizer(settings)
         get_vad_model()
-        model = WhisperModel(
-            str(folder), device=settings.device, local_files_only=True,
-            compute_type="float16" if settings.device == "cuda" else "int8",
-        )
-        if settings.language != "auto" and settings.language not in model.supported_languages:
-            raise ValueError(f"Unsupported language '{settings.language}'.")
-        return model
+        return recognizer
+    except FileNotFoundError:
+        raise
     except Exception as exc:
         hint = " Try setting device to cpu." if settings.device == "cuda" else ""
-        raise RuntimeError(f"Cannot load recognition model {folder}.{hint} {exc}") from exc
+        raise RuntimeError(f"Cannot load {settings.language} recognition.{hint} {exc}") from exc
+
+
+def reduce_noise(audio):
+    """Attenuate steady background frequencies conservatively, preserving soft consonants."""
+    if len(audio) < RATE // 2:
+        return audio
+    # Only engage on low-contrast audio. Filtering clean speech can increase word errors.
+    frames = audio[:len(audio) // 320 * 320].reshape(-1, 320)
+    low, high = np.percentile(np.mean(frames ** 2, axis=1), [10, 90])
+    if low <= 1e-10 or high / low > 10 ** (15 / 10):
+        return audio
+    _, _, spectrum = stft(audio, fs=RATE, nperseg=512, noverlap=384)
+    power = np.abs(spectrum) ** 2
+    floor = np.percentile(power, 15, axis=1, keepdims=True)
+    # At most 6 dB of attenuation. Smooth the mask to reduce musical noise.
+    gain = np.clip(1 - 1.5 * floor / (power + 1e-12), 0.5, 1.0)
+    gain = uniform_filter1d(gain, 5, axis=1)
+    _, clean = istft(spectrum * gain, fs=RATE, nperseg=512, noverlap=384)
+    return clean[:len(audio)].astype(np.float32)
 
 
 def quiet_cut(samples):
@@ -84,10 +96,13 @@ def phrases(blocks, input_rate, settings):
 
 def transcribe(model, audio, settings):
     # Silero has already filtered this phrase, including its short lead-in and tail.
-    segments, _ = model.transcribe(
-        audio, language=None if settings.language == "auto" else settings.language,
+    decoder, language = model.select(audio, settings.languages)
+    if settings.noise_reduction:
+        audio = reduce_noise(audio)
+    segments, _ = decoder.transcribe(
+        audio, language=language, task="transcribe", without_timestamps=True,
         beam_size=settings.beam_size, temperature=0.0, condition_on_previous_text=False,
-        vad_filter=False,
+        vad_filter=False, hotwords=settings.hotwords.strip() or None,
     )
     return "".join(segment.text for segment in segments).strip()
 

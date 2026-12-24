@@ -6,6 +6,21 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 MODELS = ROOT / "models"
+CEBUANO = MODELS / "whisper-turbo-cebuano"
+DETECTOR = MODELS / "mms-lid-126"
+CEBUANO_FILES = ("config.json", "tokenizer.json", "vocabulary.json", "preprocessor_config.json", "model.bin")
+DETECTOR_FILES = ("config.json", "model_quantized.onnx")
+
+# Each entry specifies which spoken languages the detector may choose for a phrase.
+MODES = {
+    "auto": ("Automatic", ("en", "tl", "ceb")),
+    "en": ("English", ("en",)),
+    "tl": ("Tagalog / Filipino", ("tl",)),
+    "ceb": ("Bisaya / Cebuano", ("ceb",)),
+    "taglish": ("Taglish", ("tl", "en")),
+    "ceb-en": ("Bisaya + English", ("ceb", "en")),
+    "ceb-tl": ("Bisaya + Tagalog", ("ceb", "tl")),
+}
 
 
 @dataclass(frozen=True)
@@ -14,7 +29,9 @@ class Settings:
     speed: float = 1.0
     volume: float = 0.85
     whisper_model: str = "medium"
-    language: str = "en"
+    language: str = "auto"
+    noise_reduction: bool = True
+    hotwords: str = ""
     device: str = "cpu"
     beam_size: int = 5
     vad_threshold: float = 0.5
@@ -29,8 +46,14 @@ class Settings:
             raise ValueError("Use a Piper voice ID such as en_US-lessac-high.")
         if self.whisper_model not in ("base", "small", "medium", "large-v3"):
             raise ValueError("Choose base, small, medium or large-v3 for whisper_model.")
-        if not isinstance(self.language, str) or not re.fullmatch(r"auto|[a-z]{2,3}", self.language):
-            raise ValueError("Use auto or a language code such as en.")
+        if not isinstance(self.language, str) or (
+            self.language not in MODES and not re.fullmatch(r"[a-z]{2,3}", self.language)
+        ):
+            raise ValueError("Select a language mode such as auto, tl, ceb or ceb-en.")
+        if type(self.noise_reduction) is not bool:
+            raise ValueError("Set noise_reduction to true or false.")
+        if not isinstance(self.hotwords, str) or len(self.hotwords) > 250:
+            raise ValueError("Use up to 250 characters of vocabulary for hotwords.")
         if self.device not in ("cpu", "cuda"):
             raise ValueError("Set device to cpu or cuda.")
         if not isinstance(self.serial_port, str) or not re.fullmatch(
@@ -47,6 +70,12 @@ class Settings:
             types = (int,) if key in ("beam_size", "silence_ms") else (int, float)
             if type(value) not in types or not low <= value <= high:
                 raise ValueError(f"{key} must be a number from {low} to {high}.")
+
+    @property
+    def languages(self):
+        if self.language == "fil":
+            return ("tl",)
+        return MODES.get(self.language, ("", (self.language,)))[1]
 
     @property
     def voice_path(self):
