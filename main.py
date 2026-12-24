@@ -67,10 +67,12 @@ def speak(settings):
 
 
 def listen(settings):
-    print(f"Preparing Whisper {settings.whisper_model} on {settings.device}...", flush=True)
+    from speech.arduino import serial_session
     from speech.stt import record
 
-    transcript = record(settings)
+    with serial_session(settings) as link:
+        print(f"Preparing Whisper {settings.whisper_model} on {settings.device}...", flush=True)
+        transcript = record(settings, on_final=link.send if link else None)
     if transcript:
         offer_save("transcript", "txt", (transcript + "\n").encode("utf-8"))
     else:

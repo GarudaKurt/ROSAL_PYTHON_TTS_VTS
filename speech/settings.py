@@ -19,6 +19,8 @@ class Settings:
     beam_size: int = 5
     vad_threshold: float = 0.5
     silence_ms: int = 800
+    serial_port: str = "auto"
+    baud_rate: int = 115200
 
     def __post_init__(self):
         if not isinstance(self.voice, str) or not re.fullmatch(
@@ -31,6 +33,12 @@ class Settings:
             raise ValueError("Use auto or a language code such as en.")
         if self.device not in ("cpu", "cuda"):
             raise ValueError("Set device to cpu or cuda.")
+        if not isinstance(self.serial_port, str) or not re.fullmatch(
+            r"auto|off|COM[1-9][0-9]*", self.serial_port, re.IGNORECASE
+        ):
+            raise ValueError("Set serial_port to auto, off or a Windows port such as COM5.")
+        if type(self.baud_rate) is not int or not 1200 <= self.baud_rate <= 2000000:
+            raise ValueError("baud_rate must be an integer from 1200 to 2000000.")
         for key, low, high in (
             ("speed", 0.5, 2.0), ("volume", 0, 1), ("beam_size", 1, 10),
             ("vad_threshold", 0.1, 0.95), ("silence_ms", 300, 3000),

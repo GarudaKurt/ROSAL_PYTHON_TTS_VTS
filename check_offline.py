@@ -14,7 +14,9 @@ def main():
     sys.addaudithook(forbid_network)
     from main import load_settings
     import numpy as np
+    import serial
     import sounddevice as sd
+    from speech.arduino import ArduinoLink, encode_line
     from speech.audio import resample, wav_bytes
     from speech.tts import synthesize
     from speech.stt import record, BLOCK_SECONDS
@@ -44,12 +46,20 @@ def main():
                 block = audio[start:start + size, None]
                 callback(block, len(block), None, None)
 
-        result = record(settings, wait_for_stop=send_audio)
+        print("Using a simulated pySerial loopback. No physical port will be opened.")
+        with serial.serial_for_url("loop://", baudrate=settings.baud_rate) as port:
+            link = ArduinoLink(port)
+            with patch.object(port, "write", wraps=port.write) as write:
+                result = record(settings, wait_for_stop=send_audio, on_final=link.send)
+                sent = [call.args[0] for call in write.call_args_list]
+            expected = [encode_line(line) for line in result.splitlines()]
+            if link.failed or len(sent) != 2 or sent != expected or port.in_waiting:
+                sys.exit("Serial loopback failed. Expected one message per phrase.")
 
     words = [word.strip(".,!?").lower() for word in result.split()]
     if any(words.count(word) < 2 for word in ("quick", "brown", "fox", "lazy", "dog")):
         sys.exit("Round trip did not recover the expected words twice. Review output above.")
-    print("Offline round trip passed.")
+    print("Offline speech and serial loopback passed.")
 
 
 if __name__ == "__main__":

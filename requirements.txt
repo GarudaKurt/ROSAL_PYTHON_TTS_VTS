@@ -6,3 +6,4 @@ sounddevice==0.5.5
 numpy==2.2.6
 scipy==1.15.3
 huggingface-hub==0.36.2
+pyserial==3.5

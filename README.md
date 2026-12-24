@@ -1,10 +1,12 @@
 # Offline Speech Conversion System
 
-Windows 11 · 64-bit Python 3.10 · Piper · Faster-Whisper
+Windows 11 · 64-bit Python 3.10 · Piper · Faster-Whisper · pySerial
 
 If the project already contains `.venv` and the installed `models` folder, double-click **run.bat**. For a fresh copy, complete setup below. The default configuration uses English (US) Lessac high for speech and multilingual Whisper medium with English selected for dictation. Inference runs on the CPU by default.
 
 ## Use the console
+
+**Arduino output is enabled by default for option 2.** With the [receiver sketch and setup guide](arduino/README.md), each finalized phrase goes to the selected serial device over USB. Python shows the board's reply with an `[Arduino]` prefix. Set `"serial_port": "off"` in `config.json` for local-only dictation. Option 1 never opens a serial port.
 
 - **1 — Text-to-Speech**. Enter a line of text. Press Enter twice to accept the default speed and volume, or enter a multiplier and a percentage. The app plays the result through the default speakers. Enter `y` to save a mono 16-bit PCM WAV at the voice's native rate. Saving remains available if the output device fails. Blank text cancels.
 - **2 — Speech-to-Text**. Wait for **Listening** before speaking. The first model load can take several seconds. Pause briefly between thoughts. Each completed phrase appears when recognition finishes. **Press Enter to stop.** The app closes the microphone, processes remaining audio, and offers to save a UTF-8 TXT file if it recognized speech. A pause ends a phrase and leaves the microphone running.
@@ -36,7 +38,7 @@ If `py` cannot find the interpreter, use its actual path. For a per-user install
 .\.venv\Scripts\python.exe download_models.py
 ```
 
-4. Disconnect if desired and run the English self-test. It synthesizes a sentence and passes it twice through a simulated microphone at 44.1 kHz. It checks WAV encoding, silence detection, transcription and final phrase handling. It also blocks Python socket connections and DNS lookups. It does not open the physical microphone or speakers.
+4. Disconnect if desired and run the English self-test. It synthesizes a sentence and passes it twice through a simulated microphone at 44.1 kHz. It checks WAV encoding, silence detection, transcription and one serial message per finalized phrase using pySerial loopback. It blocks Python socket connections and DNS lookups. It does not open a physical microphone, speaker or COM port.
 
 ```powershell
 .\.venv\Scripts\python.exe check_offline.py
@@ -88,6 +90,8 @@ Edit `config.json` with a text editor. Use JSON numbers without quotes for numer
 | `beam_size` | `5` | Integer from 1 to 10. Lower values reduce decoding work |
 | `vad_threshold` | `0.5` | Speech probability cutoff from 0.1 to 0.95. Raise for false triggers or lower for quiet speech |
 | `silence_ms` | `800` | Pause length from 300 to 3000 milliseconds. Increase to keep more words together |
+| `serial_port` | `"auto"` | Detect Arduino, name a specific port such as `"COM5"`, or use `"off"` |
+| `baud_rate` | `115200` | Match `BAUD_RATE` in the sketch and Serial Monitor |
 
 The microphone stream uses the default input rate. The app resamples to 16 kHz mono, reduces low-frequency rumble with a 75 Hz high-pass filter and runs Faster-Whisper's bundled Silero voice activity detector. This filters silence and some nonspeech noise. Other voices and loud overlapping sounds can still affect recognition. Use a close microphone and reduce nearby speech. Accuracy depends on the speaker, language, recording quality and model. The self-test checks basic operation and cannot measure accuracy for a particular room.
 
@@ -107,4 +111,4 @@ The app looks for a quiet point between 22 and 25 seconds to split uninterrupted
 - **Model error**. Check the exact file names and the voice JSON pairing. Use the installer with `--force` to refresh the selected model. Stop the app first.
 - **Unit tests**. Run `.\.venv\Scripts\python.exe -m unittest discover -s tests -v`. These tests use simulated devices and require the packages, without model downloads.
 
-The menu and saves live in `main.py`. The `speech` package separates configuration, audio conversion, synthesis and recognition. `download_models.py` is the only model installer.
+The menu and saves live in `main.py`. The `speech` package separates configuration, audio conversion, synthesis, recognition and Arduino communication. `download_models.py` is the only model installer.

@@ -102,6 +102,7 @@ class AudioTests(unittest.TestCase):
         self.assertEqual((options.length_scale, options.volume), (0.5, 0.25))
 
 
+@patch("main.load_settings", new=lambda: Settings(serial_port="off"))
 class MenuTests(unittest.TestCase):
     def test_menu_and_saves_even_when_playback_fails(self):
         answers = ["x", "1", "Hello", "bad", "1", "101", "65", "y", "2", "yes", "0"]

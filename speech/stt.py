@@ -119,7 +119,7 @@ def wait_for_enter(stream, failed):
             break
 
 
-def record(settings, wait_for_stop=wait_for_enter):
+def record(settings, wait_for_stop=wait_for_enter, *, on_final=None):
     """The callback copies only. A single worker processes audio in recording order."""
     import sounddevice as sd
 
@@ -149,6 +149,9 @@ def record(settings, wait_for_stop=wait_for_enter):
                 if text:
                     lines.append(text)
                     print(text, flush=True)
+                    # Exactly one event per finalized phrase, including the stop-time flush.
+                    if on_final is not None:
+                        on_final(text)
         except Exception as exc:
             failed.set()
             print(f"\nRecognition failed. {exc}", flush=True)
