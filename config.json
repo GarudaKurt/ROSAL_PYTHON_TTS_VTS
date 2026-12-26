@@ -3,7 +3,7 @@
   "speed": 1.0,
   "volume": 0.85,
   "whisper_model": "medium",
-  "language": "auto",
+  "language": "mixed",
   "noise_reduction": true,
   "hotwords": "",
   "device": "cpu",

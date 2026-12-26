@@ -3,7 +3,7 @@ import os
 from dataclasses import replace
 from datetime import datetime
 
-from speech.settings import MODES, ROOT, load_settings
+from speech.settings import ROOT, load_settings
 
 # Set before importing either engine, even when the user has online Hub defaults.
 os.environ["HF_HUB_OFFLINE"] = "1"
@@ -67,31 +67,38 @@ def speak(settings):
     offer_save("speech", "wav", wav_bytes(samples, rate))
 
 
+LANGUAGE_MENU = """====================================
+     SELECT RECOGNITION LANGUAGE
+====================================
+[1] English
+[2] Tagalog (Filipino)
+[3] Bisaya (Cebuano)
+[4] Mixed Language (English, Tagalog, Bisaya)
+[0] Back to Main Menu
+===================================="""
+
+
 def choose_language(settings):
-    print("Spoken language for this recording")
-    options = list(MODES)
-    for i, code in enumerate(options, 1):
-        print(f"[{i}] {MODES[code][0]}")
+    options = {"1": "en", "2": "tl", "3": "ceb", "4": "mixed"}
     while True:
-        choice = input(f"Number or code [Enter = {settings.language}]: ").strip().lower()
+        print(LANGUAGE_MENU)
+        choice = input("Select an option: ").strip()
+        if choice == "0":
+            return None
         if not choice:
             return settings
-        if choice in ("fil", "filipino", "tagalog"):
-            choice = "tl"
-        if choice in ("bisaya", "cebuano"):
-            choice = "ceb"
-        if choice in map(str, range(1, len(options) + 1)):
-            choice = options[int(choice) - 1]
-        if choice in MODES:
-            return replace(settings, language=choice)
-        print("Choose a listed language or press Enter for the configured default.")
+        if choice in options:
+            return replace(settings, language=options[choice])
+        print("Choose 1, 2, 3, 4 or 0.")
 
 
 def listen(settings):
+    settings = choose_language(settings)
+    if settings is None:
+        return
     from speech.arduino import serial_session
     from speech.stt import record
 
-    settings = choose_language(settings)
     with serial_session(settings) as link:
         print(f"Preparing {settings.language} recognition on {settings.device}...", flush=True)
         transcript = record(settings, on_final=link.send if link else None)

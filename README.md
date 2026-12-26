@@ -6,21 +6,21 @@ If the project already contains `.venv` and the installed `models` folder, doubl
 
 ## Multilingual dictation
 
-Select **2** in the main menu. Enter accepts the configured default. A language choice applies to one recording.
+Select **2** in the main menu, then **4** for mixed speech. Enter accepts the configured default. A language choice applies to one recording.
 
 | Key | Mode | Config value | When to use it |
 | --- | --- | --- | --- |
-| 1 | Automatic | `auto` | Any of the three languages |
-| 2 | English | `en` | English, including Filipino-accented English |
-| 3 | Tagalog / Filipino | `tl` | Mostly Tagalog. The code `fil` is also accepted |
-| 4 | Bisaya / Cebuano | `ceb` | Mostly Cebuano, especially short questions and commands |
-| 5 | Taglish | `taglish` | Tagalog and English |
-| 6 | Bisaya + English | `ceb-en` | Cebuano and English |
-| 7 | Bisaya + Tagalog | `ceb-tl` | Cebuano and Tagalog |
+| 1 | English | `en` | English, including Filipino-accented English |
+| 2 | Tagalog (Filipino) | `tl` | Mostly Tagalog |
+| 3 | Bisaya (Cebuano) | `ceb` | Mostly Cebuano, especially short questions and commands |
+| 4 | Mixed Language (English, Tagalog, Bisaya) | `mixed` | Taglish, Bisaya-English, Bisaya-Tagalog and three-language conversations |
+| 0 | Back to Main Menu | | Return without opening a serial port or microphone |
 
-In automatic and paired modes, a local MMS model scores the first ten seconds of each phrase. The highest scoring language among the selected candidates determines which decoder handles the whole phrase. English and Tagalog use multilingual Whisper. Cebuano uses its own fine-tuned checkpoint. Both run through Faster-Whisper in transcription mode. English translation is disabled. No detected-language label or alternative hypothesis goes to the Arduino.
+**Mixed Language** uses a local MMS model to detect switches between phrases and within a phrase. For phrases at least 3.6 seconds long it looks for quieter places to divide speech into roughly three-second windows. It penalizes uncertain switches and merges neighboring windows assigned to the same language. English and Tagalog use multilingual Whisper. Cebuano uses its own fine-tuned checkpoint. Both run through Faster-Whisper with translation disabled. The app joins the results in spoken order before printing, saving and sending one finalized UTF-8 line to the Arduino. Internal fragments and language labels stay off the serial port.
 
-Mixed words can appear in a single transcription, but detection works per phrase. A short pause at language changes helps. Rapid switches within a sentence, dialect spellings and names may be missed. A fixed language avoids detection errors and uses less processing time. For mostly Cebuano speech, start with **4**. See the [recording comparison and local test instructions](EVALUATION.md).
+Short phrases and isolated borrowed words rely on a single multilingual decode. Rapid switches, overlapping voices, names and dialect spellings can still be missed. On a CPU, the detector and multiple decoding passes can take longer than the spoken phrase. A fixed language avoids detection errors and uses less processing time. For mostly Cebuano speech, start with **3**. See the [recording comparison and local test instructions](EVALUATION.md).
+
+For comparison, `"language": "auto"` in `config.json` selects one language per phrase when you press Enter. The configuration also accepts `taglish`, `ceb-en` and `ceb-tl` for phrase-level detection limited to a pair. Selecting **4** always activates all three languages and the within-phrase detector.
 
 **Upgrading an existing installation** only requires the additional models. From the project directory, run `./.venv/Scripts/python.exe download_models.py --engine multilingual` once while online. The two additional downloads total about 2.6 GB. If these files are missing, manual English and Tagalog still work with the original model. Manual Cebuano needs only the Cebuano checkpoint. For a fresh install, the full setup below includes all models.
 
@@ -116,7 +116,7 @@ Edit `config.json` with a text editor. Use JSON numbers without quotes for numer
 | `speed` | `1.0` | 0.5 to 2.0 times normal speed |
 | `volume` | `0.85` | 0 to 1 in JSON, equivalent to 0 to 100% at the prompt. Affects playback and WAV |
 | `whisper_model` | `medium` | General English and Tagalog model. Choose `base`, `small`, `medium` or `large-v3` |
-| `language` | `auto` | Default for the recording prompt. See the modes above |
+| `language` | `mixed` | Default for the recording prompt. See the modes above |
 | `hotwords` | `""` | Optional comma-separated names or terms such as `"Mandaue, Lapu-Lapu, Arduino"`, up to 250 characters. Hints may bias unrelated speech |
 | `noise_reduction` | `true` | Attenuate persistent noise on low-contrast phrases. Set to `false` to skip the spectral filter |
 | `device` | `cpu` | CPU INT8 or NVIDIA `cuda` FP16 for recognition. Piper uses CPU |

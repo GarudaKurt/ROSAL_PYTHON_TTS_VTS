@@ -1,6 +1,6 @@
 # Offline speech recognition evaluation
 
-For Cebuano dictation, select **2 → 4**. For alternating speakers in different languages, select **2 → 1** or one of the two-language choices. The default runs detection for each phrase. Fixed Cebuano was more accurate on this small sample and avoids the detector's CPU cost.
+For Cebuano dictation, select **2 → 3**. For speech with language switches, select **2 → 4**. The default detects languages within and across phrases. The decoder comparison below uses a fixed language to isolate the contribution of the model.
 
 ## Cebuano decoder comparison
 
@@ -23,7 +23,18 @@ I scored one excerpt per speaker from 11 speakers marked native in [Silencio's C
 
 ## Language selection and limitations
 
-I compared [MMS-LID-126](https://huggingface.co/Xenova/mms-lid-126) scores for `ceb`, `tgl` and `eng` using up to ten seconds of each excerpt. Cebuano won on 10 of 11 Cebuano recordings. One was identified as Tagalog. The three native Tagalog excerpts were all identified as Tagalog. The fixed Tagalog decoder made one edit across those 38 words. The English self-test uses a Piper sentence and pySerial loopback.
+**Mode 4 including automatic switching.** I ran the installed system on 16 kHz PCM WAV excerpts using the local evaluator. The comparison below uses the same WAV files for both modes. The earlier decoder comparison was scored directly after resampling, before writing to PCM. Even small changes in sample values can affect decoding.
+
+| Mode | Cebuano, 11 clips | Tagalog, 3 clips |
+| --- | ---: | ---: |
+| Mixed Language, within-phrase detection | **24.1%** (56/232) | **5.3%** (2/38) |
+| Automatic, one choice per phrase | 24.6% (57/232) | 5.3% (2/38) |
+
+These are word error rates on clips grouped by their main language. They do not measure accuracy on three-language sentences. The difference of one word edit is too small to draw a general conclusion. The local development copy includes the test manifest at `models/eval/samples.csv`. To repeat the run in Git Bash, use `./.venv/Scripts/python.exe evaluate_stt.py models/eval/samples.csv --mode mixed`. The source ZIP excludes the audio and its reference text.
+
+**Phrase-level baseline.** I compared [MMS-LID-126](https://huggingface.co/Xenova/mms-lid-126) scores for `ceb`, `tgl` and `eng` using up to ten seconds of each excerpt. Cebuano won on 10 of 11 Cebuano recordings. One was identified as Tagalog. The three native Tagalog excerpts were all identified as Tagalog. The fixed Tagalog decoder made one edit across those 38 words. The English self-test uses a Piper sentence and pySerial loopback.
+
+**Switching check.** I assembled an 8.66-second input from the beginning of CEB_011, the beginning of TGL_001 and an English question synthesized by Piper. I used it during tuning and passed it through the microphone callback with a simulated device. The silence detector kept one utterance. Mode 4 selected Cebuano, Tagalog and English in order, with boundaries near 2.92 and 6.26 seconds. The final text retained all three languages. It substituted “Would” for “Could” in English. A pySerial loopback received and echoed exactly one UTF-8 line. This checks the complete software path with a constructed input. It does not establish accuracy for one person switching languages naturally, or confirm a physical board connection.
 
 Some clips contain English words within Cebuano or Tagalog speech. This is a small model-selection sample, with no independent held-out test for Cebu City, rapid three-language switching, or Cebuano–Tagalog switching within one sentence. Speaker metadata does not establish a Cebu City accent. I could not verify training set overlap for the Turbo checkpoint. These scores do not guarantee accuracy on another microphone, in noise, or for a particular speaker.
 
@@ -31,11 +42,11 @@ The microphone uses Silero to find phrase boundaries. The comparison above uses 
 
 ## Score your own local recordings
 
-The [sample CSV](examples/references.csv) contains the requested example sentences as a template. It does not contain test results. Place matching recordings next to it, or create a separate UTF-8 CSV with columns `file,language,reference`. Each clip should contain one utterance of 0.2–25 seconds. Quote text that contains commas. Use each row's language mode first, then force automatic mode for comparison.
+The [sample CSV](examples/references.csv) contains the requested example sentences as a template. It does not contain test results. Place matching recordings next to it, or create a separate UTF-8 CSV with columns `file,language,reference`. Each clip should contain one utterance of 0.2–25 seconds. Quote text that contains commas. Use each row's language mode first, then force Mixed Language across all recordings for comparison.
 
 ```bash
 ./.venv/Scripts/python.exe evaluate_stt.py examples/references.csv
-./.venv/Scripts/python.exe evaluate_stt.py examples/references.csv --mode auto
+./.venv/Scripts/python.exe evaluate_stt.py examples/references.csv --mode mixed
 ```
 
 The evaluator runs locally and never opens a COM port or a microphone. It applies the app's high-pass filter, optional noise reduction and transcription settings to each presegmented recording. Use speakers and locations representative of the actual application. Keep a separate set of clips for final testing after adjusting settings. Include short commands, local names, different distances from the microphone and natural code-switching.

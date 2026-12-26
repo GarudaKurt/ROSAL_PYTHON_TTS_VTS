@@ -96,15 +96,19 @@ def phrases(blocks, input_rate, settings):
 
 def transcribe(model, audio, settings):
     # Silero has already filtered this phrase, including its short lead-in and tail.
-    decoder, language = model.select(audio, settings.languages)
-    if settings.noise_reduction:
-        audio = reduce_noise(audio)
-    segments, _ = decoder.transcribe(
-        audio, language=language, task="transcribe", without_timestamps=True,
-        beam_size=settings.beam_size, temperature=0.0, condition_on_previous_text=False,
-        vad_filter=False, hotwords=settings.hotwords.strip() or None,
-    )
-    return "".join(segment.text for segment in segments).strip()
+    parts = []
+    for samples, (decoder, language) in model.spans(audio, settings):
+        if settings.noise_reduction:
+            samples = reduce_noise(samples)
+        segments, _ = decoder.transcribe(
+            samples, language=language, task="transcribe", without_timestamps=True,
+            beam_size=settings.beam_size, temperature=0.0, condition_on_previous_text=False,
+            vad_filter=False, hotwords=settings.hotwords.strip() or None,
+        )
+        text = "".join(segment.text for segment in segments).strip()
+        if text:
+            parts.append(text)
+    return " ".join(parts)
 
 
 def audio_batches(queue):

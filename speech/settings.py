@@ -13,6 +13,7 @@ DETECTOR_FILES = ("config.json", "model_quantized.onnx")
 
 # Each entry specifies which spoken languages the detector may choose for a phrase.
 MODES = {
+    "mixed": ("Mixed Language", ("en", "tl", "ceb")),
     "auto": ("Automatic", ("en", "tl", "ceb")),
     "en": ("English", ("en",)),
     "tl": ("Tagalog / Filipino", ("tl",)),
@@ -29,7 +30,7 @@ class Settings:
     speed: float = 1.0
     volume: float = 0.85
     whisper_model: str = "medium"
-    language: str = "auto"
+    language: str = "mixed"
     noise_reduction: bool = True
     hotwords: str = ""
     device: str = "cpu"

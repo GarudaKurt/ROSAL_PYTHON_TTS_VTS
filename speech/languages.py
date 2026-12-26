@@ -1,4 +1,4 @@
-"""Phrase-level language selection and local model loading."""
+"""Local models and language selection across or within phrases."""
 import json
 from dataclasses import dataclass
 from functools import lru_cache
@@ -29,12 +29,48 @@ class Detector:
             providers=["CPUExecutionProvider"],
         )
 
-    def choose(self, audio, candidates):
+    def scores(self, audio, candidates):
         # Bound CPU cost on long monologues. The model expects zero-mean unit-variance audio.
         clip = audio[:160000]
         values = (clip - clip.mean()) / np.sqrt(clip.var() + 1e-7)
         scores = self.session.run(None, {"input_values": values[None].astype(np.float32)})[0][0]
-        return max(candidates, key=lambda code: scores[self.index[code]])
+        return np.array([scores[self.index[code]] for code in candidates])
+
+    def choose(self, audio, candidates):
+        return candidates[int(np.argmax(self.scores(audio, candidates)))]
+
+
+def boundaries(audio):
+    """Place candidate switches at quiet syllable gaps, keeping at least 1.6 s of context."""
+    step = 320  # 20 ms at 16 kHz
+    frames = audio[:len(audio) // step * step].reshape(-1, step)
+    power = np.mean(frames ** 2, axis=1)
+    points = [0]
+    start = 0
+    while len(power) - start >= 180:
+        # Search for 80 ms of low energy, favoring gaps near the three-second mark.
+        candidates = np.arange(start + 80, min(start + 226, len(power) - 79))
+        energy = np.convolve(power[start:], np.ones(4) / 4, mode="same")
+        relative = candidates - start
+        cost = (energy[relative] + 1e-10) * (1 + ((relative - 150) / 50) ** 2)
+        start = int(candidates[cost.argmin()])
+        points.append(start * step)
+    return points + [len(audio)]
+
+
+def language_path(scores, switch_cost=2.0):
+    """Find the most likely sequence, penalizing switches on ambiguous short words."""
+    total = scores[0]
+    back = []
+    penalty = switch_cost * (1 - np.eye(len(total)))
+    for row in scores[1:]:
+        transitions = total[:, None] - penalty
+        back.append(transitions.argmax(axis=0))
+        total = row + transitions.max(axis=0)
+    path = [int(total.argmax())]
+    for choices in reversed(back):
+        path.append(int(choices[path[-1]]))
+    return path[::-1]
 
 
 @lru_cache(maxsize=1)
@@ -55,6 +91,28 @@ class Recognizer:
     general: WhisperModel | None
     cebuano: WhisperModel | None
     detector: Detector | None
+
+    def spans(self, audio, settings):
+        """Coalesce adjacent decisions before decoding. No samples are replayed."""
+        languages = settings.languages
+        if settings.language != "mixed":
+            yield audio, self.select(audio, languages)
+            return
+        cuts = boundaries(audio)
+        scores = [self.detector.scores(audio[a:b], languages) for a, b in zip(cuts, cuts[1:])]
+        path = language_path(scores)
+        # If short windows disagree weakly and no switch stands out, use longer context.
+        if len(path) > 1 and len(set(path)) == 1:
+            ranked = np.sort(np.mean(scores, axis=0))
+            if ranked[-1] - ranked[-2] < 1.0:
+                yield audio, self.select(audio, languages)
+                return
+        start = 0
+        for i, label in enumerate(path, 1):
+            if i == len(path) or label != path[i]:
+                part = audio[start:cuts[i]]
+                yield part, self.select(part, (languages[label],))
+                start = cuts[i]
 
     def select(self, audio, languages):
         if len(languages) == 1:

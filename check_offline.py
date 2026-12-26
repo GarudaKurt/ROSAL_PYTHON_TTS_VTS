@@ -22,8 +22,8 @@ def main():
     from speech.stt import record, BLOCK_SECONDS
 
     settings = load_settings()
-    if not settings.voice.startswith("en_") or settings.language not in ("en", "auto"):
-        sys.exit("This English test requires an English voice and language en or auto.")
+    if not settings.voice.startswith("en_") or "en" not in settings.languages:
+        sys.exit("This test requires an English voice and a mode that includes English.")
     prompt = "The quick brown fox jumps over the lazy dog."
     print(f"Testing Piper and Whisper {settings.whisper_model} with: {prompt}", flush=True)
     samples, rate = synthesize(prompt, settings.voice_path, 1.0, 0.85)
